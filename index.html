@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Jardín Mágico De Las Mariposas</title>
+    <link rel="icon" type="image/x-icon" href="el jardin.png">
+    <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+
+    <div class="contenido-principal">
+        <div class="logo-container">
+            <img src="el jardin.png" alt="el jardin">
+        </div>
+
+        <h1>Jardín de las Mariposas</h1>
+        
+        <div class="interfaz">
+            <div id="marcadorNivel">Nivel: 1</div>
+            <div id="marcadorPuntos">Puntos: 0/10</div>
+            <button id="btnPausa" onclick="alternarPausa()">⏸️ Pausa</button>
+            <div id="alertaCombo" class="alerta-combo">¡COMBO EN JARDÍN!</div>
+        </div>
+
+        <div class="contenedor-juego">
+            <canvas id="jardinCanvas" width="650" height="650"></canvas>
+            
+            <div id="pantallaInicio" class="pantalla-overlay">
+                <div style="color: #20bf6b; font-size: 2rem; margin-bottom: 12px; font-weight: 800;">EL JARDÍN</div>
+                <div class="instrucciones">
+                    🕷️ La araña acelera en cada nivel para robarte 2 puntos.<br>
+                    🪵 Evita las cercas de madera y los bordes.<br>
+                </div>
+                <button class="btn-jugar" onclick="iniciarJuegoOcultarCartel()">¡INICIAR AVENTURA!</button>
+            </div>
+
+            <div id="pantallaPausa" class="pantalla-overlay" style="display: none; background: rgba(10, 61, 32, 0.85);">
+                <div style="color: #ffffff; font-size: 2.2rem; margin-bottom: 15px; font-weight: 800; letter-spacing: 2px;">JUEGO PAUSADO</div>
+                <div style="color: #f5f6fa; font-size: 1.1rem; margin-bottom: 25px;">El jardín está en reposo...</div>
+                <button class="btn-jugar" style="background: #ff9f43;" onclick="alternarPausa()">▶️ REANUDAR</button>
+            </div>
+
+            <div id="pantallaGameOver" class="pantalla-overlay" style="display: none;">
+                <div id="textoFin" style="font-size: 1.8rem; margin-bottom: 10px; color: #eb3b5a;">¡FIN DEL JUEGO!</div>
+                <div id="subtextoFin" style="font-size: 1rem; color: #4b5563; margin-bottom: 15px;">El jardín reclama sus flores.</div>
+                <button id="btnReinicio" onclick="reiniciarJuego()">Volver a intentar</button>
+            </div>
+        </div>
+
+        <p class="guia-control">Desliza en cualquier dirección dentro del cuadro para maniobrar</p>
+    </div>
+
+    <footer>
+       Johana©🦋 2026 Jardín De Mariposas •❤️
+    </footer>
+
+    <script>
+        const canvas = document.getElementById("jardinCanvas");
+        const ctx = canvas.getContext("2d");
+        const marcadorNivel = document.getElementById("marcadorNivel");
+        const marcadorPuntos = document.getElementById("marcadorPuntos");
+        const alertaCombo = document.getElementById("alertaCombo");
+        const pantallaGameOver = document.getElementById("pantallaGameOver");
+        const pantallaInicio = document.getElementById("pantallaInicio");
+        const pantallaPausa = document.getElementById("pantallaPausa");
+        const btnPausa = document.getElementById("btnPausa");
+        const textoFin = document.getElementById("textoFin");
+        const subtextoFin = document.getElementById("subtextoFin");
+
+        const tamanoCuadro = 30;
+        const filas = canvas.height / tamanoCuadro; 
+        const columnas = canvas.width / tamanoCuadro; 
+
+        let mariposas, dx, dy, perdida, florRosa, puntos, nivel, juegoTerminado, fondoEspecial, juego;
+        let juegoIniciado = false;
+        let enPausa = false;
+        let velocidadBase = 145; 
+
+        let araña;
+        let obstaculos = [];
+        let arañaMuerta = false;
+        let tiempoMuerteAraña = 0;      
+        let tiempoCongelacionAraña = 0; 
+        let tiempoSuperVelocidad = 0;   
+
+        let particulasJardin = [];
+        for(let i = 0; i < 12; i++) {
+            particulasJardin.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                v: 0.5 + Math.random() * 0.8,
+                r: 2 + Math.random() * 3
+            });
+        }
+
+        // Variables táctiles
+        let toqueXInicio = null;
+        let toqueYInicio = null;
+
+        // Motor de Audio Nativo Ambiental
+        let audioCtx = null;
+        let osciladorMusica = null;
+        let gananciaMusica = null;
+        let notaActual = 0;
+        let notasJardin = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25];
+        document.addEventListener("keydown", cambiarDireccionTeclado);
+        canvas.addEventListener("touchstart", manejarTouchInicio, { passive: true });
+        canvas.addEventListener("touchmove", manejarTouchMovimiento, { passive: false });
+
+        reiniciarJuego();
+
+        function iniciarAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                osciladorMusica = audioCtx.createOscillator();
+                gananciaMusica = audioCtx.createGain();
+                
+                osciladorMusica.type = 'sine'; 
+                osciladorMusica.frequency.setValueAtTime(notasJardin[0], audioCtx.currentTime);
+                gananciaMusica.gain.setValueAtTime(0.04, audioCtx.currentTime); 
+                
+                osciladorMusica.connect(gananciaMusica);
+                gananciaMusica.connect(audioCtx.destination);
+                osciladorMusica.start();
+
+                setInterval(() => {
+                    if (juegoIniciado && !juegoTerminado && !enPausa) {
+                        notaActual = (notaActual + Math.floor(Math.random() * 3)) % notasJardin.length;
+                        osciladorMusica.frequency.setTargetAtTime(notasJardin[notaActual], audioCtx.currentTime, 0.4);
+                    }
+                }, 900);
+            }
+        }
+
+        function reiniciarJuego() {
+            mariposas = [{x: 12, y: 18}];
+            dx = 0; 
+            dy = -1; 
+            perdida = {x: 12, y: 8};
+            florRosa = {x: -1, y: -1, activa: false};
+            araña = {x: 2, y: 2, velocidadPaso: 0};
+            
+            puntos = 0;
+            nivel = 1;
+            arañaMuerta = false;
+            tiempoMuerteAraña = 0;
+            tiempoCongelacionAraña = 0;
+            tiempoSuperVelocidad = 0;
+            juegoTerminado = false;
+            enPausa = false;
+            fondoEspecial = 0;
+            
+            btnPausa.innerText = "⏸️ Pausa";
+            actualizarMarcadores();
+            generarObstaculos();
+            alertaCombo.style.opacity = "0";
+            pantallaGameOver.style.display = "none";
+            pantallaPausa.style.display = "none";
+            
+            if(juegoIniciado) {
+                ajustarBucleJuego();
+            } else {
+                pantallaInicio.style.display = "flex";
+                dibujarTodoEstatico();
+            }
+        }
+
+        function iniciarJuegoOcultarCartel() {
+            juegoIniciado = true;
+            pantallaInicio.style.display = "none";
+            iniciarAudio();
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+            ajustarBucleJuego();
+        }
+
+        function alternarPausa() {
+            if (!juegoIniciado || juegoTerminado) return;
+            
+            enPausa = !enPausa;
+            if (enPausa) {
+                clearInterval(juego);
+                pantallaPausa.style.display = "flex";
+                btnPausa.innerText = "▶️ Activo";
+                if(gananciaMusica) gananciaMusica.gain.setTargetAtTime(0.01, audioCtx.currentTime, 0.2);
+            } else {
+                pantallaPausa.style.display = "none";
+                btnPausa.innerText = "⏸️ Pausa";
+                if(gananciaMusica) gananciaMusica.gain.setTargetAtTime(0.04, audioCtx.currentTime, 0.2);
+                ajustarBucleJuego();
+            }
+        }
+
+        function ajustarBucleJuego() {
+            clearInterval(juego);
+            let velocidadActual = (tiempoSuperVelocidad > 0) ? 55 : (velocidadBase - (nivel * 7));
+            juego = setInterval(actualizar, velocidadActual);
+        }
+
+        function actualizarMarcadores() {
+            marcadorNivel.innerText = "Nivel: " + nivel;
+            if (nivel === 10) {
+                marcadorPuntos.innerText = "Puntos: " + puntos + " (¡MÁXIMO!)";
+            } else {
+                marcadorPuntos.innerText = "Puntos: " + puntos + "/" + (nivel * 10);
+            }
+        }
+
+        function generarObstaculos() {
+            obstaculos = [];
+            let cantidadObstaculos = (nivel - 1) * 3; 
+            for(let i = 0; i < cantidadObstaculos; i++) {
+                let ox = Math.floor(Math.random() * columnas);
+                let oy = Math.floor(Math.random() * filas);
+                
+                let zonaSegura = (ox === mariposas[0].x && oy === mariposas[0].y) || 
+                                 (ox === perdida.x && oy === perdida.y) ||
+                                 (ox === araña.x && oy === araña.y) || oy > 16;
+                                 
+                if(!zonaSegura) {
+                    obstaculos.push({x: ox, y: oy});
+                } else {
+                    i--; 
+                }
+            }
+        }
+
+        function playEfectoSonido(frec, dur) {
+            if(!audioCtx) return;
+            let osc = audioCtx.createOscillator();
+            let gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.frequency.setValueAtTime(frec, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + dur);
+            osc.start();
+            osc.stop(audioCtx.currentTime + dur);
+        }
+
+        function actualizar() {
+            if (juegoTerminado || !juegoIniciado || enPausa) return;
+
+            if (tiempoCongelacionAraña > 0) {
+                tiempoCongelacionAraña--;
+                if(tiempoCongelacionAraña % 10 === 0) {
+                    alertaCombo.innerText = `❄️ ARAÑA INMÓVIL (${Math.ceil(tiempoCongelacionAraña/7.6)}s)`;
+                }
+                if(tiempoCongelacionAraña === 0) desvanecerAlertaCombo();
+            }
+            if (tiempoMuerteAraña > 0) {
+                tiempoMuerteAraña--;
+                if(tiempoMuerteAraña % 10 === 0) {
+                    alertaCombo.innerText = `💥 ARAÑA ELIMINADA (${Math.ceil(tiempoMuerteAraña/7.6)}s)`;
+                }
+                if(tiempoMuerteAraña === 0) {
+                    arañaMuerta = false;
+                    desvanecerAlertaCombo();
+                    reaparecerArañaLejos();
+                }
+            }
+            if (tiempoSuperVelocidad > 0) {
+                tiempoSuperVelocidad--;
+                if(tiempoSuperVelocidad % 20 === 0) {
+                    alertaCombo.innerText = `⚡ SÚPER VELOCIDAD (${Math.ceil(tiempoSuperVelocidad/7.6)}s)`;
+                }
+                if(tiempoSuperVelocidad === 0) {
+                    desvanecerAlertaCombo();
+                    ajustarBucleJuego();
+                }
+            }
+
+            moverMariposas();
+            moverAraña();
+            verificarChoque();
+            
+            if (!juegoTerminado) {
+                dibujarTodoEstatico();
+                if (!florRosa.activa && Math.random() < 0.015) {
+                    generarFlorRosa();
+                }
+            }
+        }
+
+        function dibujarTodoEstatico() {
+            limpiarJardin();
+            dibujarObstaculos();
+            dibujarPerdida();
+            dibujarFlorRosa();
+            if (!arañaMuerta) dibujarAraña();
+            dibujarFila();
+        }
+
+        function limpiarJardin() {
+            if (tiempoMuerteAraña > 0) {
+                ctx.fillStyle = "#1e3799";
+            } else if (tiempoCongelacionAraña > 0) {
+                ctx.fillStyle = "#45aaf2";
+            } else if (tiempoSuperVelocidad > 0) {
+                ctx.fillStyle = "#fed330";
+            } else if (fondoEspecial > 0) {
+                ctx.fillStyle = "#2bcbba";
+                fondoEspecial--;
+            } else {
+                ctx.fillStyle = "#26de81";
+            }
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+            particulasJardin.forEach(p => {
+                if(!enPausa && juegoIniciado) {
+                    p.y -= p.v;
+                    if (p.y < 0) {
+                        p.y = canvas.height;
+                        p.x = Math.random() * canvas.width;
+                    }
+                }
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function dibujarMariposaForma(x, y, colorPrincipal, colorAlas) {
+            let px = x * tamanoCuadro + tamanoCuadro/2;
+            let py = y * tamanoCuadro + tamanoCuadro/2;
+            
+            ctx.fillStyle = colorAlas;
+            ctx.beginPath();
+            ctx.arc(px - 6, py - 4, 7, 0, Math.PI * 2);
+            ctx.arc(px - 5, py + 4, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(px + 6, py - 4, 7, 0, Math.PI * 2);
+            ctx.arc(px + 5, py + 4, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = colorPrincipal;
+            ctx.fillRect(px - 1.5, py - 8, 3, 16);
+        }
+
+        function dibujarFlorForma(x, y, colorPetalos, colorCentro) {
+            let px = x * tamanoCuadro + tamanoCuadro/2;
+            let py = y * tamanoCuadro + tamanoCuadro/2;
+            ctx.fillStyle = colorPetalos;
+            ctx.beginPath();
+            ctx.arc(px - 6, py, 6, 0, Math.PI * 2); ctx.arc(px + 6, py, 6, 0, Math.PI * 2);
+            ctx.arc(px, py - 6, 6, 0, Math.PI * 2); ctx.arc(px, py + 6, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = colorCentro;
+            ctx.beginPath(); ctx.arc(px, py, 4, 0, Math.PI * 2); ctx.fill();
+        }
+
+        function dibujarObstaculos() {
+            ctx.fillStyle = "#fa8231";
+            obstaculos.forEach(obs => {
+                let px = obs.x * tamanoCuadro + 2;
+                let py = obs.y * tamanoCuadro + 2;
+                let dim = tamanoCuadro - 4;
+                ctx.beginPath();
+                ctx.roundRect(px, py, dim, dim, 5);
+                ctx.fill();
+                ctx.fillStyle = "#4b7bec"; 
+                ctx.fillRect(px + 7, py + 7, dim - 14, dim - 14);
+            });
+        }
+
+        function dibujarAraña() {
+            let px = araña.x * tamanoCuadro + tamanoCuadro/2;
+            let py = araña.y * tamanoCuadro + tamanoCuadro/2;
+
+            ctx.strokeStyle = (tiempoCongelacionAraña > 0) ? "#ffffff" : "#2c3e50";
+            ctx.lineWidth = 2.5;
+
+            const dPatas = [-8, -4, 4, 8];
+            dPatas.forEach(d => {
+                ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - 13, py + d); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 13, py + d); ctx.stroke();
+            });
+
+            ctx.fillStyle = (tiempoCongelacionAraña > 0) ? "#a55eea" : "#3e3e3e"; 
+            ctx.beginPath(); ctx.arc(px, py, 8.5, 0, Math.PI * 2); ctx.fill();
+            
+            ctx.fillStyle = "#ff0000";
+            ctx.fillRect(px - 3, py - 3, 2.5, 2.5); ctx.fillRect(px + 1, py - 3, 2.5, 2.5);
+        }
+
+        function dibujarFila() {
+            mariposas.forEach((mariposa, index) => {
+                if (index === 0) {
+                    ctx.shadowColor = "#ffffff";
+                    ctx.shadowBlur = 12;
+                    dibujarMariposaForma(mariposa.x, mariposa.y, "#0fbcf9", "#ff9f43");
+                    ctx.shadowBlur = 0;
+                } else {
+                    dibujarMariposaForma(mariposa.x, mariposa.y, "#fff200", "#ff4757");
+                }
+            });
+        }
+
+        function moverMariposas() {
+            const cabeza = {x: mariposas[0].x + dx, y: mariposas[0].y + dy};
+            mariposas.unshift(cabeza); 
+
+            if (cabeza.x === perdida.x && cabeza.y === perdida.y) {
+                puntos += 1;
+                fondoEspecial = 3;
+                playEfectoSonido(587.33, 0.12); 
+                
+                if (nivel < 10 && puntos >= nivel * 10) {
+                    subirNivel();
+                }
+                
+                actualizarMarcadores();
+                generarPerdida();
+            } 
+            else if (florRosa.activa && cabeza.x === florRosa.x && cabeza.y === florRosa.y) {
+                florRosa.activa = false;
+                dispararComboAleatorio();
+            } 
+            else {
+                mariposas.pop(); 
+            }
+        }
+
+        function subirNivel() {
+            nivel++;
+            fondoEspecial = 5;
+            playEfectoSonido(880, 0.35); 
+            generarObstaculos();
+            reaparecerArañaLejos();
+            if (tiempoSuperVelocidad === 0) {
+                ajustarBucleJuego();
+            }
+        }
+
+        function moverAraña() {
+            if (arañaMuerta || tiempoCongelacionAraña > 0) return;
+
+            araña.velocidadPaso++;
+            
+            let tasaFreno = 4;
+            if (nivel === 1) tasaFreno = 4;
+            else if (nivel === 2 || nivel === 3) tasaFreno = 3;
+            else if (nivel >= 4 && nivel <= 6) tasaFreno = 2;
+            else tasaFreno = 1; 
+
+            if (tasaFreno > 1 && araña.velocidadPaso % tasaFreno !== 0) return;
+
+            const cabezaJugador = mariposas[0];
+
+            if (araña.x < cabezaJugador.x) araña.x++;
+            else if (araña.x > cabezaJugador.x) araña.x--;
+
+            if (araña.y < cabezaJugador.y) araña.y++;
+            else if (araña.y > cabezaJugador.y) araña.y--;
+
+            // Si te toca, te roba 2 puntos de inmediato
+            if (araña.x === cabezaJugador.x && araña.y === cabezaJugador.y) {
+                puntos = Math.max(0, puntos - 2); 
+                playEfectoSonido(160, 0.25); 
+                actualizarMarcadores();
+                reaparecerArañaLejos();
+            }
+        }
+
+        function reaparecerArañaLejos() {
+            const cabezaJugador = mariposas[0];
+            araña.x = (cabezaJugador.x > columnas / 2) ? 1 : columnas - 2;
+            araña.y = (cabezaJugador.y > filas / 2) ? 1 : filas - 2;
+        }
+
+        function disparoEfectoVisualCombo(color) {
+            alertaCombo.style.background = color;
+            alertaCombo.style.opacity = "1";
+        }
+
+        function dispararComboAleatorio() {
+            let dado = Math.floor(Math.random() * 3) + 1; 
+            playEfectoSonido(698.46, 0.3); 
+
+            if (dado === 1) {
+                tiempoCongelacionAraña = 230; // 30 segundos reales
+                tiempoMuerteAraña = 0;
+                arañaMuerta = false;
+                alertaCombo.innerText = "❄️ ARAÑA INMÓVIL (30s)";
+                disparoEfectoVisualCombo("#45aaf2");
+            } 
+            else if (dado === 2) {
+                arañaMuerta = true;
+                tiempoMuerteAraña = 460; // 1 minuto real
+                tiempoCongelacionAraña = 0;
+                alertaCombo.innerText = "💥 ARAÑA ELIMINADA (1m)";
+                disparoEfectoVisualCombo("#ff4757");
+            } 
+            else if (dado === 3) {
+                tiempoSuperVelocidad = 20700; // 45 minutos virtuales (toda la partida)
+                alertaCombo.innerText = "⚡ SÚPER VELOCIDAD (45m)";
+                disparoEfectoVisualCombo("#ffa801");
+                ajustarBucleJuego();
+            }
+        }
+
+        function desvanecerAlertaCombo() {
+            if (tiempoCongelacionAraña === 0 && !arañaMuerta && tiempoSuperVelocidad === 0) {
+                alertaCombo.style.opacity = "0";
+            }
+        }
+
+        function cambiarDireccionTeclado(evento) {
+            const ARRIBA = 38; const ABAJO = 40; const IZQUIERDA = 37; const DERECHA = 39;
+            const teclaPresionada = evento.keyCode;
+
+            if ([ARRIBA, ABAJO, IZQUIERDA, DERECHA].includes(teclaPresionada) && !juegoIniciado) {
+                iniciarJuegoOcultarCartel();
+            }
+            if (teclaPresionada === 32) { 
+                alternarPausa();
+            }
+
+            if (teclaPresionada === IZQUIERDA && dx !== 1) { dx = -1; dy = 0; }
+            if (teclaPresionada === ARRIBA && dy !== 1) { dx = 0; dy = -1; }
+            if (teclaPresionada === DERECHA && dx !== -1) { dx = 1; dy = 0; }
+            if (teclaPresionada === ABAJO && dy !== -1) { dx = 0; dy = 1; }
+        }
+
+        function manejarTouchInicio(evento) {
+            if(enPausa) return;
+            const datosToque = evento.touches[0];
+            toqueXInicio = datosToque.clientX;
+            toqueYInicio = datosToque.clientY;
+        }
+
+        function manejarTouchMovimiento(evento) {
+            if (!toqueXInicio || !toqueYInicio || enPausa) return;
+            evento.preventDefault(); 
+
+            let toqueXFin = evento.touches[0].clientX;
+            let toqueYFin = evento.touches[0].clientY;
+
+            let diffX = toqueXInicio - toqueXFin;
+            let diffY = toqueYInicio - toqueYFin;
+
+            if (!juegoIniciado) iniciarJuegoOcultarCartel();
+
+            if (Math.abs(diffX) > Math.abs(diffY)) {
+                if (diffX > 0 && dx !== 1) { dx = -1; dy = 0; } 
+                else if (diffX < 0 && dx !== -1) { dx = 1; dy = 0; } 
+            } else {
+                if (diffY > 0 && dy !== 1) { dx = 0; dy = -1; } 
+                else if (diffY < 0 && dy !== -1) { dx = 0; dy = 1; } 
+            }
+
+            toqueXInicio = null;
+            toqueYInicio = null;
+        }
+
+        function generarPerdida() {
+            perdida.x = Math.floor(Math.random() * columnas);
+            perdida.y = Math.floor(Math.random() * filas);
+            
+            let colisionObs = obstaculos.some(obs => obs.x === perdida.x && obs.y === perdida.y);
+            let colisionCuerpo = mariposas.some(m => m.x === perdida.x && m.y === perdida.y);
+            
+            if (colisionObs || colisionCuerpo || (araña.x === perdida.x && araña.y === perdida.y)) {
+                generarPerdida();
+            }
+        }
+
+        function generarFlorRosa() {
+            florRosa.x = Math.floor(Math.random() * columnas);
+            florRosa.y = Math.floor(Math.random() * filas);
+            florRosa.activa = true;
+
+            let colisionObs = obstaculos.some(obs => obs.x === florRosa.x && obs.y === florRosa.y);
+            if (colisionObs || (florRosa.x === perdida.x && florRosa.y === perdida.y)) {
+                florRosa.activa = false;
+            }
+        }
+
+        function dibujarPerdida() {
+            dibujarFlorForma(perdida.x, perdida.y, "#fff200", "#ff3f34");
+        }
+
+        function dibujarFlorRosa() {
+            if (florRosa.activa) dibujarFlorForma(florRosa.x, florRosa.y, "#ff007f", "#ffffff");
+        }
+
+        function verificarChoque() {
+            const cabeza = mariposas[0];
+
+            if (cabeza.x < 0 || cabeza.x >= columnas || cabeza.y < 0 || cabeza.y >= filas) {
+                terminarJuego("¡VOLASTE FUERA DEL JARDÍN!");
+            }
+
+            for (let i = 1; i < mariposas.length; i++) {
+                if (cabeza.x === mariposas[i].x && cabeza.y === mariposas[i].y) {
+                    terminarJuego("¡CUIDADO CON TU PROPIO ENJAMBRE!");
+                }
+            }
+
+            let chocoObstaculo = obstaculos.some(obs => obs.x === cabeza.x && obs.y === cabeza.y);
+            if (chocoObstaculo) {
+                terminarJuego("¡CHOCASTE CON UNA CERCA DE MADERA!");
+            }
+        }
+
+        function terminarJuego(mensaje) {
+            juegoTerminado = true;
+            clearInterval(juego);
+            playEfectoSonido(110, 0.5); 
+            textoFin.innerText = mensaje;
+            subtextoFin.innerText = (nivel === 10) ? "¡Increíble, conquistaste el Nivel 10!" : `Dificultad alcanzada: Nivel ${nivel}.`;
+            pantallaGameOver.style.display = "flex";
+        }
+    </script>
+</body>
+</html>

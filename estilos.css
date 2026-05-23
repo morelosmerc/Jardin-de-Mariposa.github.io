@@ -1,0 +1,197 @@
+body {
+    background: linear-gradient(135deg, #feca57 0%, #1dd1a1 50%, #10ac84 100%);
+    color: #2c3e50;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 100vh;
+    margin: 0;
+    padding: 10px;
+    box-sizing: border-box;
+    overflow: hidden;
+    user-select: none;
+}
+
+.contenido-principal {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex-grow: 1;
+    width: 150%;
+}
+
+.logo-container {
+    text-align: center;
+    margin-bottom: 5px;
+}
+
+.logo-container img {
+    width: 85px;
+    height: 85px;
+    object-fit: cover;
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
+    border-radius: 50%;
+    border: 4px solid #ffffff;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+}
+
+h1 {
+    margin: 0 0 8px 0;
+    font-size: 1.9rem;
+    color: #ffffff; 
+    text-shadow: 3px 3px 0px #10ac84;
+    font-weight: 800;
+}
+
+.interfaz {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 12px;
+    width: 100%;
+}
+
+#marcadorNivel {
+    font-size: 1rem;
+    color: #ffffff;
+    background: #ffb0db; 
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-weight: bold;
+    box-shadow: 0 4px 12px rgba(255, 159, 67, 0.4);
+}
+
+#marcadorPuntos {
+    font-size: 1rem;
+    color: #ffffff;
+    background: #0abde3; 
+    padding: 6px 16px;
+    border-radius: 20px;
+    font-weight: bold;
+    box-shadow: 0 4px 12px rgba(10, 189, 227, 0.4);
+}
+
+#btnPausa {
+    font-size: 0.95rem;
+    font-weight: bold;
+    background: #6c5ce7;
+    color: #ffffff;
+    border: none;
+    padding: 6px 14px;
+    border-radius: 20px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(108, 92, 231, 0.4);
+    transition: background 0.2s;
+}
+
+#btnPausa:hover {
+    background: #5b4cc4;
+}
+
+.alerta-combo {
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: #ffffff;
+    background: #ff4757;
+    padding: 6px 12px;
+    border-radius: 20px;
+    opacity: 0;
+    transition: opacity 0.2s ease, background 0.2s ease;
+}
+
+.contenedor-juego {
+    position: relative;
+    width: 100%;
+    max-width: 660px; 
+    aspect-ratio: 1 / 1;
+    touch-action: none; 
+}
+
+canvas {
+    border: 8px solid #ffffff;
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.25);
+    border-radius: 32px;
+    width: 100%;  
+    height: 100%; 
+    box-sizing: border-box;
+    display: block;
+}
+
+.pantalla-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.97);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    padding: 30px;
+    box-sizing: border-box;
+    text-align: center;
+    z-index: 10;
+}
+
+.instrucciones {
+    font-size: 0.95rem;
+    color: #4b5563;
+    font-weight: normal;
+    line-height: 1.6;
+    margin-bottom: 20px;
+}
+
+.btn-jugar, #btnReinicio {
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: #ffffff;
+    background: #10ac84; 
+    border: none;
+    padding: 12px 30px;
+    border-radius: 30px;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(16, 172, 132, 0.4);
+}
+
+#btnReinicio {
+    background: #ff4757;
+    box-shadow: 0 6px 20px rgba(255, 71, 87, 0.4);
+}
+
+.guia-control {
+    color: #ffffff;
+    text-shadow: 1px 1px 4px rgba(0,0,0,0.3);
+    margin: 8px 0;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+footer {
+    width: 100%;
+    background-color: #b5eaf5; 
+    color: #141414;
+    text-align: center;
+    padding: 10px 0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    border-top: 4px solid #d1ffd8;
+    box-shadow: 0 -4px 15px rgba(0,0,0,0.15);
+}
+
+@media (max-width: 670px) {
+    .contenedor-juego { max-width: 92vw; }
+    h1 { font-size: 1.5rem; }
+    .logo-container img { width: 75px; height: 75px; }
+}
+
+@media (max-height: 750px) {
+    h1 { font-size: 1.3rem; margin-bottom: 3px; }
+    .logo-container img { width: 50px; height: 50px; }
+    .contenedor-juego { max-width: 320px; }
+    .interfaz { margin-bottom: 6px; }
+}
